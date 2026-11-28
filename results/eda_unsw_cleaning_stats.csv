@@ -1,0 +1,9 @@
+,UNSW-NB15
+rows_in,257673
+dropped_nan_inf,0
+dropped_negative,0
+dropped_duplicates,133944
+rows_out,123729
+benign,68018
+attack,55711
+ambiguous_rows,1118
