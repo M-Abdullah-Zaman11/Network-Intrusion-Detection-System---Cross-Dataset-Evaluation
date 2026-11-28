@@ -1,0 +1,9 @@
+,CIC-IDS2017
+rows_in,2830743
+dropped_nan_inf,0
+dropped_negative,115
+dropped_duplicates,1041117
+rows_out,1789511
+benign,1463317
+attack,326194
+ambiguous_rows,3756
