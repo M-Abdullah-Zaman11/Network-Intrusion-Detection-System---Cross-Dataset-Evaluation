@@ -52,3 +52,39 @@ def add_derived(df):
     df["pkts_per_s"] = np.where(dur > 0, total_pkts / dur.where(dur > 0, 1), 0.0)
     df["byte_ratio"] = df["fwd_bytes"] / (df["bwd_bytes"] + 1)
     return df
+
+
+def finalize_common(df):
+    """Shared cleaning for a frame that already has BASE_FEATURES + LABEL columns.
+
+    Steps: keep common columns -> inf to NaN -> drop NaN -> drop negative values
+    -> drop exact duplicates -> add derived features.
+    Returns (clean_df, stats_dict).
+    """
+    import numpy as np
+
+    df = df[BASE_FEATURES + [LABEL]].copy()
+    stats = {"rows_in": int(len(df))}
+
+    df = df.replace([np.inf, -np.inf], np.nan)
+    before = len(df)
+    df = df.dropna()
+    stats["dropped_nan_inf"] = int(before - len(df))
+
+    before = len(df)
+    df = df[(df[BASE_FEATURES] >= 0).all(axis=1)]
+    stats["dropped_negative"] = int(before - len(df))
+
+    before = len(df)
+    df = df.drop_duplicates()
+    stats["dropped_duplicates"] = int(before - len(df))
+
+    df[LABEL] = df[LABEL].astype(int)
+    df = add_derived(df)[COLUMNS].reset_index(drop=True)
+
+    stats["rows_out"] = int(len(df))
+    stats["benign"] = int((df[LABEL] == 0).sum())
+    stats["attack"] = int((df[LABEL] == 1).sum())
+    # Rows whose base features also appear with the other label (ambiguous, kept but reported)
+    stats["ambiguous_rows"] = int(df.duplicated(subset=BASE_FEATURES, keep=False).sum())
+    return df, stats

@@ -25,9 +25,19 @@ This is what makes the cross-dataset experiments possible without either side wa
 ## Cleaning rules
 - Strip whitespace from column names (CIC has leading spaces).
 - Replace +/-inf with NaN, then drop rows with NaN in the common features.
+- Drop rows with a negative value in any base feature (CIC has negative durations/lengths).
 - Drop exact duplicate rows (after selecting the common columns).
 - Drop identifiers and `attack_cat` (UNSW) so the label cannot leak.
 - Binary label: CIC `BENIGN` -> 0, everything else -> 1.
+- UNSW: the official training-set and testing-set CSVs are merged into ONE pool (read with
+  `utf-8-sig` because of a hidden BOM). Each experiment makes its own stratified split.
+- Rows whose base features appear with both labels after de-duplication are kept but reported
+  (`ambiguous_rows`), since only 7 base features remain.
+
+## Known semantic differences (discuss in the report)
+- CIC byte/length features count payload only; UNSW `sbytes`/`dbytes`/`smean`/`dmean` come from
+  Argus/Bro and are expected to include header bytes, so absolute sizes are not identical.
+- UNSW source/destination vs CIC forward/backward are similar but not identical definitions.
 
 ## Experiment protocol (both sides follow it)
 - `random_state = 42` everywhere.
