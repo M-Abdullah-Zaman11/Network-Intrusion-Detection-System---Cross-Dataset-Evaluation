@@ -1,0 +1,46 @@
+source,target,model,category,kind,n,flagged,rate
+unsw,cic,LogisticRegression,BENIGN,benign (false alarm rate),1463317,270951,0.18516220340500383
+unsw,cic,LogisticRegression,Bot,attack (detection rate),1308,524,0.40061162079510704
+unsw,cic,LogisticRegression,DDoS,attack (detection rate),127188,105565,0.829991823127968
+unsw,cic,LogisticRegression,DoS GoldenEye,attack (detection rate),10273,6329,0.6160809890002921
+unsw,cic,LogisticRegression,DoS Hulk,attack (detection rate),166317,10417,0.06263340488344547
+unsw,cic,LogisticRegression,DoS Slowhttptest,attack (detection rate),5165,3549,0.6871248789932236
+unsw,cic,LogisticRegression,DoS slowloris,attack (detection rate),4863,1324,0.27225992185893483
+unsw,cic,LogisticRegression,FTP-Patator,attack (detection rate),4255,3980,0.9353701527614571
+unsw,cic,LogisticRegression,Heartbleed,attack (detection rate),11,11,1.0
+unsw,cic,LogisticRegression,Infiltration,attack (detection rate),36,15,0.4166666666666667
+unsw,cic,LogisticRegression,PortScan,attack (detection rate),1612,71,0.04404466501240695
+unsw,cic,LogisticRegression,SSH-Patator,attack (detection rate),3080,2958,0.9603896103896103
+unsw,cic,LogisticRegression,Web Attack - Brute Force,attack (detection rate),1423,1215,0.8538299367533381
+unsw,cic,LogisticRegression,Web Attack - Sql Injection,attack (detection rate),16,1,0.0625
+unsw,cic,LogisticRegression,Web Attack - XSS,attack (detection rate),647,609,0.9412673879443586
+unsw,cic,RandomForest,BENIGN,benign (false alarm rate),1463317,1063224,0.7265848753209319
+unsw,cic,RandomForest,Bot,attack (detection rate),1308,735,0.5619266055045872
+unsw,cic,RandomForest,DDoS,attack (detection rate),127188,79608,0.6259081045381639
+unsw,cic,RandomForest,DoS GoldenEye,attack (detection rate),10273,7516,0.7316265939842305
+unsw,cic,RandomForest,DoS Hulk,attack (detection rate),166317,151450,0.9106104607466464
+unsw,cic,RandomForest,DoS Slowhttptest,attack (detection rate),5165,1964,0.3802516940948693
+unsw,cic,RandomForest,DoS slowloris,attack (detection rate),4863,2066,0.42484063335389677
+unsw,cic,RandomForest,FTP-Patator,attack (detection rate),4255,3977,0.9346650998824911
+unsw,cic,RandomForest,Heartbleed,attack (detection rate),11,11,1.0
+unsw,cic,RandomForest,Infiltration,attack (detection rate),36,32,0.8888888888888888
+unsw,cic,RandomForest,PortScan,attack (detection rate),1612,137,0.08498759305210918
+unsw,cic,RandomForest,SSH-Patator,attack (detection rate),3080,2686,0.8720779220779221
+unsw,cic,RandomForest,Web Attack - Brute Force,attack (detection rate),1423,116,0.08151791988756149
+unsw,cic,RandomForest,Web Attack - Sql Injection,attack (detection rate),16,12,0.75
+unsw,cic,RandomForest,Web Attack - XSS,attack (detection rate),647,24,0.03709428129829984
+unsw,cic,SVM,BENIGN,benign (false alarm rate),1463317,292588,0.19994847322897227
+unsw,cic,SVM,Bot,attack (detection rate),1308,519,0.3967889908256881
+unsw,cic,SVM,DDoS,attack (detection rate),127188,105551,0.8298817498506148
+unsw,cic,SVM,DoS GoldenEye,attack (detection rate),10273,7164,0.6973620169376035
+unsw,cic,SVM,DoS Hulk,attack (detection rate),166317,11338,0.06817102280584666
+unsw,cic,SVM,DoS Slowhttptest,attack (detection rate),5165,3540,0.6853823814133592
+unsw,cic,SVM,DoS slowloris,attack (detection rate),4863,1306,0.26855850298169853
+unsw,cic,SVM,FTP-Patator,attack (detection rate),4255,3985,0.936545240893067
+unsw,cic,SVM,Heartbleed,attack (detection rate),11,11,1.0
+unsw,cic,SVM,Infiltration,attack (detection rate),36,11,0.3055555555555556
+unsw,cic,SVM,PortScan,attack (detection rate),1612,71,0.04404466501240695
+unsw,cic,SVM,SSH-Patator,attack (detection rate),3080,2957,0.9600649350649351
+unsw,cic,SVM,Web Attack - Brute Force,attack (detection rate),1423,1217,0.8552354181307098
+unsw,cic,SVM,Web Attack - Sql Injection,attack (detection rate),16,10,0.625
+unsw,cic,SVM,Web Attack - XSS,attack (detection rate),647,626,0.9675425038639877
