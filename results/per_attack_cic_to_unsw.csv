@@ -1,0 +1,31 @@
+source,target,model,category,kind,n,flagged,rate
+cic,unsw,LogisticRegression,Analysis,attack (detection rate),459,16,0.0348583877995642
+cic,unsw,LogisticRegression,BENIGN,benign (false alarm rate),68018,688,0.0101149695668793
+cic,unsw,LogisticRegression,Backdoor,attack (detection rate),389,19,0.0488431876606683
+cic,unsw,LogisticRegression,DoS,attack (detection rate),3655,72,0.0196990424076607
+cic,unsw,LogisticRegression,Exploits,attack (detection rate),25413,44,0.0017313973163341
+cic,unsw,LogisticRegression,Fuzzers,attack (detection rate),16311,259,0.015878854760591
+cic,unsw,LogisticRegression,Generic,attack (detection rate),1209,8,0.0066170388751033
+cic,unsw,LogisticRegression,Reconnaissance,attack (detection rate),6972,24,0.0034423407917383
+cic,unsw,LogisticRegression,Shellcode,attack (detection rate),1148,0,0.0
+cic,unsw,LogisticRegression,Worms,attack (detection rate),155,0,0.0
+cic,unsw,RandomForest,Analysis,attack (detection rate),459,0,0.0
+cic,unsw,RandomForest,BENIGN,benign (false alarm rate),68018,0,0.0
+cic,unsw,RandomForest,Backdoor,attack (detection rate),389,0,0.0
+cic,unsw,RandomForest,DoS,attack (detection rate),3655,0,0.0
+cic,unsw,RandomForest,Exploits,attack (detection rate),25413,0,0.0
+cic,unsw,RandomForest,Fuzzers,attack (detection rate),16311,1,6.130831953896144e-05
+cic,unsw,RandomForest,Generic,attack (detection rate),1209,0,0.0
+cic,unsw,RandomForest,Reconnaissance,attack (detection rate),6972,0,0.0
+cic,unsw,RandomForest,Shellcode,attack (detection rate),1148,0,0.0
+cic,unsw,RandomForest,Worms,attack (detection rate),155,0,0.0
+cic,unsw,SVM,Analysis,attack (detection rate),459,16,0.0348583877995642
+cic,unsw,SVM,BENIGN,benign (false alarm rate),68018,688,0.0101149695668793
+cic,unsw,SVM,Backdoor,attack (detection rate),389,19,0.0488431876606683
+cic,unsw,SVM,DoS,attack (detection rate),3655,72,0.0196990424076607
+cic,unsw,SVM,Exploits,attack (detection rate),25413,50,0.0019674969503797
+cic,unsw,SVM,Fuzzers,attack (detection rate),16311,259,0.015878854760591
+cic,unsw,SVM,Generic,attack (detection rate),1209,8,0.0066170388751033
+cic,unsw,SVM,Reconnaissance,attack (detection rate),6972,24,0.0034423407917383
+cic,unsw,SVM,Shellcode,attack (detection rate),1148,0,0.0
+cic,unsw,SVM,Worms,attack (detection rate),155,0,0.0
