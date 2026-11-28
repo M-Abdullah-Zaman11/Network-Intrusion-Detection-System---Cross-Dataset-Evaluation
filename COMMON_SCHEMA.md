@@ -39,11 +39,15 @@ This is what makes the cross-dataset experiments possible without either side wa
   Argus/Bro and are expected to include header bytes, so absolute sizes are not identical.
 - UNSW source/destination vs CIC forward/backward are similar but not identical definitions.
 
-## Experiment protocol (both sides follow it)
-- `random_state = 42` everywhere.
-- Within-dataset: stratified 80/20 train/test split.
-- Scaler (StandardScaler) is fitted on the TRAINING data only, then applied to test data.
-- Cross-dataset: fit scaler and model on the source dataset only; apply to the target dataset unchanged.
-  No tuning on target data.
-- SVM is trained on a stratified subsample of the training set (size to be set in `src/models.py`).
-- Metrics: accuracy, precision, recall, F1, false positive rate, confusion matrix.
+## Experiment protocol (implemented in `src/experiments.py`)
+- `random_state = 42` everywhere; default hyperparameters, no tuning anywhere.
+- Within-dataset (Experiment 1): stratified 80/20 train/test split of the cleaned dataset.
+- Every model is a pipeline: `log1p` (stateless) -> `StandardScaler` (fitted on the TRAINING rows only) -> classifier.
+- Training rows are capped at 300,000 (stratified subsample) for speed and memory.
+- Models: Random Forest (100 trees), Logistic Regression (max_iter 1000), linear SVM (`LinearSVC`).
+  A linear SVM is used because an RBF SVM does not scale to hundreds of thousands of rows.
+- Cross-dataset (Experiment 2): the SAME fitted model from Experiment 1 is tested on the ENTIRE other
+  dataset. No refitting, no tuning, and no statistics taken from the target data.
+- Metrics: accuracy, precision, recall, F1, false positive rate (FPR), confusion matrix.
+  Positive class = attack. Class balance differs between datasets (CIC ~18% attack, UNSW ~45%),
+  so recall, F1 and FPR matter more than accuracy.

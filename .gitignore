@@ -21,3 +21,7 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Quick smoke-test outputs
+results/quick/
+results/figures/quick/

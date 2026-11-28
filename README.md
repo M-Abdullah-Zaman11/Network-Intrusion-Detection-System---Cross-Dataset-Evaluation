@@ -36,4 +36,12 @@ Then download the datasets as described in `data/README.md`.
 | `src/evaluate.py` | Mehrab Sohail |
 
 ## Reproducing results
-Run the notebooks in `notebooks/` in numeric order.
+From the repo root, after downloading the datasets (see `data/README.md`):
+```bash
+python src/clean_cic.py                  # -> data/processed/cic_common.csv
+python src/clean_unsw.py                 # -> data/processed/unsw_common.csv
+python src/experiments.py --source cic   # CIC within-dataset + CIC -> UNSW   (results/metrics_cic_source.csv)
+python src/experiments.py --source unsw  # UNSW within-dataset + UNSW -> CIC  (results/metrics_unsw_source.csv)
+```
+The EDA notebooks in `notebooks/` show the data exploration and cleaning summaries.
+Experiment details are in `COMMON_SCHEMA.md`.
