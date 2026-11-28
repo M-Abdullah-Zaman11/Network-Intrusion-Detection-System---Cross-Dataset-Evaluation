@@ -1,0 +1,23 @@
+# Datasets are large: never commit them (see data/README.md for download steps)
+data/*
+!data/README.md
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+
+# Saved models and large artifacts
+*.pkl
+*.joblib
+*.zip
+*.parquet
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
