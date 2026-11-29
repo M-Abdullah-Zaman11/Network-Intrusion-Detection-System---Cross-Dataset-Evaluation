@@ -1,0 +1,699 @@
+\documentclass{FastFyp}
+\begin{document}
+\newcommand{\supervisor}{Ms. Sarah Abid Khan}
+\newcommand{\university}{National University of Computer and Emerging Sciences, Lahore}
+\newcommand{\fyptitle}{Network Intrusion Detection System (NIDS): Cross-Dataset Evaluation}
+\newcommand{\degree}{BS}
+\newcommand{\Studentone}{M. Abdullah     22L-7545    BS(DS)}
+\newcommand{\Studenttwo}{Mehrab Sohail     22L-7513    BS(DS)}
+\date{\today}
+\renewcommand{\contentsname}{Table of Contents}
+
+\makeatletter
+    \begin{titlepage}
+        \includegraphics[width=0.2\linewidth]{Figures/fast.png}\hfill
+        \includegraphics[width=0.2\linewidth]{Figures/nulogo.png}\\
+        \begin{center}
+            {\large\bfseries \university}\\[7ex]
+            \includegraphics[width=0.4\linewidth]{Figures/fastlogo.png}\\[8ex]
+            {\huge \bfseries  \fyptitle }\\[10ex]
+            {\Studentone}\\{\Studenttwo}\\[4ex]
+            {Instructor: \supervisor} \\ [10ex]
+            {Information Security Term Project (BSE-7B)}\\
+            {\large \@date}
+        \end{center}
+    \end{titlepage}
+\makeatother
+\frontmatter
+
+\newpage \thispagestyle{empty} \mbox{} \newpage
+
+\pagestyle{empty}
+\section*{\begin{center}{Anti-Plagiarism Declaration} \end{center}}
+This is to declare that the above publication was produced under the:
+\begin{flushleft}
+\bf Title: \fyptitle
+\end{flushleft}
+
+is the sole contribution of the author(s), and no part hereof has been reproduced as it is the basis (cut and paste) that can be considered Plagiarism. All referenced parts have been used to argue the idea and cited properly. I/We will be responsible and liable for any consequence if a violation of this declaration is determined.
+\\[4ex]
+Date: ..........................
+
+\begin{flushright}
+Name: M. Abdullah
+\\[3ex]
+Signature: ..........................
+\\[6ex]
+Name: Mehrab Sohail
+\\[3ex]
+Signature: ..........................
+\end{flushright}
+
+\vspace{5 cm}
+
+\hrule
+
+\section*{Author's Declaration}
+This states Authors' declaration that the work presented in the report is their own, and has not been submitted/presented previously to any other institution or organization.
+\pagebreak
+\section*{Abstract}
+Machine-learning network intrusion detection systems (NIDS) usually report near-perfect accuracy when they are trained and tested on the same benchmark dataset, yet they are rarely trusted in deployment. This project measures how much of that performance survives a change of dataset. We map CIC-IDS2017 and UNSW-NB15 onto a common ten-feature flow schema, train Random Forest, Logistic Regression and linear SVM classifiers on one dataset, and test them without retraining on the other. Within CIC-IDS2017 the Random Forest reaches an F1 score of 0.985, but trained on CIC-IDS2017 it detects essentially none of the UNSW-NB15 attacks, and trained on UNSW-NB15 it raises false alarms on 73\% of benign CIC-IDS2017 flows. A feature-shift analysis and a per-attack breakdown explain the collapse.
+\pagebreak
+
+\section*{Executive Summary}
+\textbf{Problem.} A NIDS that is tuned and scored on one benchmark can look excellent and still fail on traffic from a different network. Published studies keep showing this gap \cite{layeghy2022,cantone2024,apruzzese2022}, but it is rarely measured with a single transparent pipeline that a student can rerun end to end.
+
+\textbf{What we built.} A reproducible Python pipeline that (i) cleans CIC-IDS2017 (2.83 million flows) and UNSW-NB15 (257,673 records) into one common schema of seven base and three derived flow features, (ii) trains Random Forest, Logistic Regression and linear SVM models inside a scikit-learn pipeline whose scaler is fitted on training data only, (iii) evaluates each model within its own dataset and across datasets in both directions, and (iv) analyses \emph{why} the cross-dataset results differ, using Kolmogorov--Smirnov feature-shift statistics and per-attack detection rates. The code, notebooks, nine unit tests, and all result tables and figures are in the project repository.
+
+\textbf{Main findings.}
+\begin{itemize}
+\item Within a dataset the models look good on CIC-IDS2017 (Random Forest: accuracy 0.995, F1 0.985, false positive rate 0.003) and moderately good on UNSW-NB15 (Random Forest F1 0.859).
+\item CIC-IDS2017 $\rightarrow$ UNSW-NB15: all three models fail. The Random Forest flags exactly one of 55,711 attacks; its accuracy of 0.550 equals the share of benign records, i.e.\ it behaves like ``always benign''. Logistic Regression and SVM detect under 1\% of attacks.
+\item UNSW-NB15 $\rightarrow$ CIC-IDS2017: detection survives only partly and at a high price. The Random Forest catches 77\% of attacks but also flags 73\% of benign flows; Logistic Regression and SVM flag about 19--20\% of benign flows and detect about 42\% of attacks.
+\item The cause is distribution shift. All ten features differ strongly between the datasets (KS statistic 0.24--0.70 on all traffic, up to 0.87 on attack traffic), and the attack prior differs (18.2\% vs.\ 45.0\%). Per-attack results show that what a model learns is dataset-specific, for example port scans are almost never detected after training on UNSW-NB15 (4--9\%).
+\end{itemize}
+
+\textbf{Security implication.} Single-dataset accuracy is not evidence of deployability. A defender who ships a model validated on one benchmark would face either blind spots (missed attacks) or alert floods (false alarms), and the failure mode depends on the direction of the shift. Cross-dataset testing should be a routine part of NIDS evaluation, and our results argue for retraining or adapting models on local traffic and for reporting false positive rate and per-attack recall rather than accuracy alone.
+\pagebreak
+
+
+\pagestyle{fancy}
+\tableofcontents
+
+\pagebreak
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\pagebreak
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+
+\mainmatter
+
+
+\chapter{Introduction}
+Network intrusion detection systems (NIDS) monitor network traffic and raise alarms when they see malicious activity. Signature-based systems match known attack patterns, while machine-learning (ML) systems learn what attack traffic looks like from labelled examples and can, in principle, generalise to variants that no signature covers \cite{buczak2016}. Hundreds of ML-based NIDS proposals report near-perfect detection on public benchmark datasets, yet such systems are rarely deployed in operational networks \cite{sommer2010,layeghy2022}. A central suspect is the way they are evaluated: the training and test records usually come from the \emph{same} dataset, so the model is tested on traffic that was generated by the same testbed, with the same tools, background traffic and labelling process, as the traffic it learned from.
+
+This project asks a simple question: \emph{how much of a NIDS's detection performance survives when the model is tested on a different dataset?} We implement a complete, reproducible pipeline for two widely used benchmarks, CIC-IDS2017 \cite{sharafaldin2018} and UNSW-NB15 \cite{moustafa2015}, evaluate three classical classifiers within and across datasets, and analyse the reasons for the observed gap.
+
+\section{Purpose of this Document}
+This document reports the design, implementation, evaluation and security analysis of our Information Security term project. It is written to satisfy the four course deliverables: (1) the project source code (Chapters~\ref{ch:impl} and Appendix~\ref{app:layout}), (2) instructions on how to run the code (Chapter~\ref{ch:run}), (3) documentation of the project architecture (Chapters~\ref{ch:method} and~\ref{ch:design}), and (4) a security analysis discussing findings, results, performance and lessons (Chapter~\ref{ch:results}).
+
+The research question is: \emph{Can a NIDS trained on one benchmark dataset detect attacks in another, and if not, why?} The hypothesis we test is that within-dataset scores strongly overestimate cross-dataset performance because of feature-distribution shift and class-prior shift between datasets. We use a deliberately small, common feature set and classical models so that differences can be attributed to the data and not to model capacity. The main limitations are the small common feature set and that no hyperparameter tuning or domain-adaptation method is applied (Section~\ref{sec:limits}).
+
+\section{Intended Audience}
+The report is written for the course instructor and the evaluation panel, who will judge the technical quality and reproducibility of the work, and for fellow students or practitioners who want to rerun the experiments or extend them with other datasets. Readers are assumed to know basic machine learning (classification, precision/recall) and basic networking (flows, packets); NIDS-specific terms are defined below.
+
+\section{Definitions, Acronyms, and Abbreviations}
+\textbf{NIDS}: Network Intrusion Detection System\\
+\textbf{ML}: Machine Learning\\
+\textbf{Flow}: a record summarising a sequence of packets between two endpoints (a connection), with features such as duration, packet counts and byte counts\\
+\textbf{CIC-IDS2017}: intrusion dataset of the Canadian Institute for Cybersecurity, flows extracted with CICFlowMeter\\
+\textbf{UNSW-NB15}: intrusion dataset of UNSW Canberra, features extracted with Argus and Bro-IDS\\
+\textbf{Within-dataset}: model trained and tested on (disjoint parts of) the same dataset\\
+\textbf{Cross-dataset}: model trained on one dataset and tested on another without retraining\\
+\textbf{TP, FP, TN, FN}: true/false positives and negatives, with ``positive'' meaning ``attack''\\
+\textbf{FPR}: false positive rate, FP/(FP+TN), the fraction of benign flows wrongly flagged\\
+\textbf{Recall}: TP/(TP+FN), the fraction of attacks detected\\
+\textbf{KS}: Kolmogorov--Smirnov statistic, the maximum distance between two empirical distribution functions (0 = identical, 1 = disjoint)\\
+\textbf{RF, LR, SVM}: Random Forest, Logistic Regression, (linear) Support Vector Machine\\
+\textbf{SDG}: Sustainable Development Goal
+
+\section{Outline of the Report}
+Chapter~2 states the problem, goals, scope and the targeted SDG. Chapter~3 reviews related work on datasets, dataset quality and cross-dataset evaluation. Chapter~4 lists requirements and risks. Chapter~5 describes the proposed methodology: the common schema, cleaning rules, models and evaluation protocol. Chapter~6 presents the architecture and design. Chapter~7 covers implementation and testing. Chapter~8 gives instructions to run the code. Chapter~9 reports the experimental results and the security analysis. Chapter~10 concludes with lessons and future work.
+
+\chapter{Project Vision}
+\section{Problem Domain Overview}
+The system is an offline, flow-based, binary NIDS research pipeline. It reads two public datasets, converts each into the same ten-feature flow representation, trains classifiers that label a flow as \emph{benign} or \emph{attack}, and then measures performance in two ways: on held-out data of the same dataset and on the whole of the other dataset. Its outputs are metric tables, confusion matrices and figures, plus an analysis of why performance changes across datasets. It is an evaluation tool and not a live sensor: no packet capture or real-time alerting is implemented.
+
+\section{Problem Statement}
+ML-based NIDS evaluated on a single benchmark dataset report performance that does not carry over to other networks, but the size and causes of this drop are rarely quantified with a transparent, reproducible pipeline, so practitioners cannot tell how much to trust single-dataset results.
+
+\section{Problem Elaboration}
+The problem has several sub-problems.
+\begin{itemize}
+\item \textbf{No common feature set.} Each dataset ships with its own proprietary features and tools (CICFlowMeter vs.\ Argus/Bro), which makes direct cross-dataset comparison impossible without a mapping \cite{sarhan2022}.
+\item \textbf{Different semantics for similar-looking features.} For example, CIC byte counts are payload bytes, while UNSW byte counts include headers; durations are in microseconds in CIC and seconds in UNSW.
+\item \textbf{Data quality.} CIC-IDS2017 contains infinite and negative values and very many duplicate flows, and its labels and flow construction have documented errors \cite{engelen2021,liu2022,lanvin2023}. UNSW-NB15 also contains many duplicates.
+\item \textbf{Different class balance.} Attacks are 18.2\% of cleaned CIC-IDS2017 flows but 45.0\% of cleaned UNSW-NB15 records, so accuracy alone is misleading.
+\item \textbf{Explaining the gap.} It is not enough to report that performance drops; we also need evidence of where and why (feature shift, per-attack behaviour).
+\end{itemize}
+
+\section{Goals and Objectives}
+\textbf{Goal:} quantify and explain the cross-dataset generalisation gap of ML-based NIDS on two widely used benchmarks.
+
+\textbf{Objectives:}
+\begin{enumerate}
+\item Define a common feature schema that both datasets can be mapped to, and document its limits.
+\item Clean both datasets with explicit, reported rules.
+\item Train Random Forest, Logistic Regression and linear SVM classifiers with a leakage-free pipeline.
+\item Evaluate every model within-dataset and cross-dataset in both directions using accuracy, precision, recall, F1, FPR and confusion matrices.
+\item Analyse feature shift and per-attack detection to explain the results.
+\item Package everything as reproducible code with tests, run instructions and documentation.
+\end{enumerate}
+
+\section{Project Scope}
+\textbf{In scope:} offline binary classification (benign vs.\ attack) of flow records from CIC-IDS2017 (MachineLearningCSV release) and UNSW-NB15 (training-set and testing-set CSV files); three classical models; seven base and three derived features; within- and cross-dataset experiments; feature-shift and per-attack analysis.
+
+\textbf{Out of scope:} live packet capture, multi-class classification as a training target, deep learning, hyperparameter search, domain adaptation, adversarial attacks, correction of the known label errors in the datasets, and deployment.
+
+\textbf{Deliverables:} source code; run instructions; architecture documentation; security analysis (this report); executed notebooks; result tables and figures.
+
+\section{Sustainable Development Goal (SDG)}
+The project targets \textbf{SDG 9: Industry, Innovation and Infrastructure}, whose resilient-infrastructure target depends on dependable cyber defence of the networks that carry modern services. Showing when and why ML-based intrusion detectors fail to generalise helps organisations avoid over-trusting them and supports more honest evaluation practice. It also relates indirectly to SDG 16 (peace, justice and strong institutions) through protection of digital institutions.
+
+\section{Constraints}
+\begin{itemize}
+\item Only publicly released, pre-extracted flow CSV files are used, not raw packet captures, so only features that both datasets provide can be compared.
+\item Hardware for the experiments was a laptop-class machine (2 CPU cores and 2~GB RAM in the execution environment), so the training set is capped at 300,000 rows and the SVM is linear.
+\item The term-project timeline did not allow hyperparameter search or additional datasets.
+\end{itemize}
+
+\section{Business Opportunity}
+This is a research and evaluation project with no commercial product. Its practical value is a reusable, tested evaluation harness that security teams or researchers can apply to other datasets or models before trusting a NIDS in production.
+
+\section{Stakeholders Description/ User Characteristics}
+\subsection{Stakeholders Summary}
+\begin{tabular}{|p{3.3cm}|p{9.5cm}|}
+\hline
+\textbf{Stakeholder} & \textbf{Role} \\ \hline
+Students (authors) & Develop, run and document the pipeline \\ \hline
+Instructor / panel & Evaluate correctness, reproducibility and analysis quality \\ \hline
+Security researchers & Reuse the harness to test other models and datasets \\ \hline
+Security practitioners & Use the findings to judge how far to trust benchmark scores \\ \hline
+\end{tabular}
+\subsection{Key High-Level Goals and Problems of Stakeholders}
+Evaluators need results that can be regenerated from the code; researchers need a clean schema contract and cleaning statistics; practitioners need to know the failure modes (missed attacks vs.\ false alarms) rather than a single accuracy number. The project addresses these through scripted experiments, a documented schema (\texttt{COMMON\_SCHEMA.md}) and the security analysis in Chapter~\ref{ch:results}.
+\pagebreak
+
+\chapter{Literature Review / Related Work}
+This chapter reviews work in five groups: general ML-for-intrusion-detection background, benchmark datasets, quality problems in those datasets, standard feature sets, and cross-dataset generalisation. Each group ends with its relationship to this project.
+
+\section{Detailed Literature Review}
+\subsection{Machine Learning for Intrusion Detection}
+Buczak and Guven \cite{buczak2016} survey data-mining and ML methods for cyber intrusion detection, describe common datasets and discuss when each method is appropriate. Sommer and Paxson \cite{sommer2010} argue that intrusion detection differs fundamentally from areas where ML succeeds (for example the cost of errors, the diversity of benign traffic and the difficulty of evaluation), explaining why ML is rarely used operationally, and give guidelines for evaluation. The first survey gives the method background; the second motivates our focus on evaluation under realistic conditions rather than on a new classifier. Both highlight evaluation as a weak point, which is exactly what we examine.
+
+\subsection{Benchmark Datasets}
+Tavallaee et al.\ \cite{tavallaee2009} analysed KDD CUP 99, the long-time standard benchmark, and found redundant records that bias learners, which led to NSL-KDD. Moustafa and Slay introduced UNSW-NB15 \cite{moustafa2015} and showed that it is more complex than KDD99 \cite{moustafa2016}; it contains nine attack families (Fuzzers, Analysis, Backdoor, DoS, Exploits, Generic, Reconnaissance, Shellcode, Worms). Sharafaldin et al.\ introduced CIC-IDS2017 \cite{sharafaldin2018}, built around eleven criteria for a reliable benchmark, containing common attacks such as DoS, DDoS, brute force, web attacks, infiltration, botnet and port scans, and evaluated seven ML algorithms on it. Ring et al.\ \cite{ring2019} survey network-based datasets using fifteen properties and give recommendations for their use and creation. We use the two modern datasets from this group, and the duplicate problem reported for KDD99 is a reason why we report and remove duplicates.
+
+\subsection{Quality Problems in Benchmark Datasets}
+Engelen et al.\ \cite{engelen2021} re-examined CIC-IDS2017 and found problems in traffic generation, flow construction and feature extraction and labelling; after regenerating the dataset, more than 20\% of traffic traces were reconstructed or relabelled and benchmark results improved significantly. Liu et al.\ \cite{liu2022} extended the review to CSE-CIC-IDS-2018 and report many previously undocumented errors in attack orchestration, feature generation, documentation and labelling that challenge published findings. Lanvin et al.\ \cite{lanvin2023} document packet misordering, duplication and attacks that were run but not labelled in CIC-IDS2017, and measure the effect on supervised detectors. Flood et al.\ \cite{flood2024} analyse seven highly cited datasets and identify six ``design smells'', such as poor data diversity and unclear ground truth, that can bias evaluations. These works warn that scores on these datasets partly measure dataset artefacts. We use the original released CSV files and do not correct labels (Section~\ref{sec:limits}); this is a documented limitation, and the corrected data are a natural extension.
+
+\subsection{Standard Feature Sets}
+Sarhan et al.\ \cite{sarhan2022} argue that the lack of a common feature set makes ML classifiers impossible to compare across datasets, and propose NetFlow-based standard feature sets (12 and 43 features) evaluated on four datasets with an Extra Trees classifier. A follow-up \cite{sarhan2021} compares NetFlow and CICFlowMeter features across datasets and uses SHAP to explain classifier decisions. Our schema follows the same idea at a much smaller scale: only ten features that both raw datasets can provide without access to packet captures.
+
+\subsection{Cross-Dataset Generalisation}
+Layeghy and Portmann \cite{layeghy2022} evaluate seven supervised and unsupervised models on four recent datasets and find that none generalises over all of them; SHAP analysis suggests that this is due to feature--label relationships present in one dataset but absent in the others. A related paper \cite{layeghy2023} combines cross-domain evaluation with explainability. Apruzzese et al.\ \cite{apruzzese2022} propose the XeNIDS framework for cross-evaluation of flow-based ML-NIDS on six datasets, and show both the potential (for example extending a detector's coverage without additional labelling) and the risks of cross-evaluation. Cantone et al.\ \cite{cantone2024} train four classifiers on enterprise-network datasets and report near-perfect within-dataset classification but near-chance accuracy across datasets for most attack/dataset combinations. These are the closest works to ours. Our contribution is a small, fully reproducible and tested pipeline on the CIC-IDS2017/UNSW-NB15 pair with a per-attack and feature-shift analysis, including a direct measurement of false alarms in addition to detection.
+
+\section{Literature Review Summary Table}
+Table~\ref{tab:lit} summarises the studies reviewed.
+\begin{table}[!h]
+\caption{Summary of the 17 reviewed studies. ``Method'' is what the study did, ``Results'' the main reported finding, and ``Limitations'' the aspect that motivates our work.}
+\centering
+\small
+\begin{tabular}{|p{2.6cm}|p{4.3cm}|p{4.5cm}|p{3.4cm}|}
+\hline
+\textbf{Author} & \textbf{Method} & \textbf{Results} & \textbf{Limitations} \\
+\hline
+Buczak \& Guven \cite{buczak2016} & Literature survey of ML/DM for intrusion detection & Tutorials per method, dataset overview, challenges, recommendations & Survey only, no experiments \\ \hline
+Sommer \& Paxson \cite{sommer2010} & Conceptual analysis of ML in NIDS & Explains rarity of operational ML; evaluation guidelines & Qualitative, no new data \\ \hline
+Tavallaee et al.\ \cite{tavallaee2009} & Statistical analysis of KDD CUP 99 & Redundant records bias learning; NSL-KDD proposed & Old traffic (1998--99) \\ \hline
+Moustafa \& Slay \cite{moustafa2015} & Generated UNSW-NB15 testbed dataset & Nine attack families, modern traffic & Lab-generated; many duplicate records \\ \hline
+Moustafa \& Slay \cite{moustafa2016} & Statistical comparison of UNSW-NB15 and KDD99 & UNSW-NB15 more complex than KDD99 & Single-dataset evaluation \\ \hline
+Sharafaldin et al.\ \cite{sharafaldin2018} & Generated CIC-IDS2017; 7 ML algorithms & Dataset meeting 11 criteria; best features per attack & Later found to contain errors \\ \hline
+Ring et al.\ \cite{ring2019} & Survey of network-based datasets (15 properties) & Comparison of datasets, recommendations & Survey only \\ \hline
+Engelen et al.\ \cite{engelen2021} & Audit and regeneration of CIC-IDS2017 & More than 20\% of traces rebuilt or relabelled; better benchmarks & Corrected data not the version commonly used \\ \hline
+Liu et al.\ \cite{liu2022} & Critical review of CIC-IDS-2017/2018 & Many undocumented errors across the lifecycle & Not a detection study \\ \hline
+Lanvin et al.\ \cite{lanvin2023} & Label and capture error analysis of CIC-IDS2017 & Misordering, duplication, unlabelled attacks change results & Only CIC-IDS2017 \\ \hline
+Flood et al.\ \cite{flood2024} & Manual and heuristic analysis of 7 datasets & Six design smells correlate with weak diversity and labels & Does not evaluate cross-dataset transfer \\ \hline
+Sarhan et al.\ \cite{sarhan2022} & NetFlow standard feature sets (12/43 features), Extra Trees & Fair comparison across converted datasets & Requires raw packets to regenerate features \\ \hline
+Sarhan et al.\ \cite{sarhan2021} & NetFlow vs.\ CICFlowMeter features, SHAP & NetFlow set gives higher detection accuracy & Few datasets \\ \hline
+Layeghy \& Portmann \cite{layeghy2022} & 7 models on 4 datasets, SHAP & No model generalises over all datasets & Newer datasets only \\ \hline
+Layeghy \& Portmann \cite{layeghy2023} & Cross-domain evaluation with explainability & Feature-distribution shift limits cross-domain performance & Mitigation left to future work \\ \hline
+Apruzzese et al.\ \cite{apruzzese2022} & XeNIDS cross-evaluation on 6 datasets & Shows potential and risks of cross-evaluation & Complex framework \\ \hline
+Cantone et al.\ \cite{cantone2024} & 4 classifiers, 4 enterprise datasets & Near-perfect within, near-chance across datasets & Enterprise datasets of one family \\ \hline
+\end{tabular}
+\label{tab:lit}
+\end{table}
+
+\section{Conclusion}
+The literature agrees on three points: benchmark scores are inflated by dataset artefacts and errors \cite{engelen2021,liu2022,lanvin2023,flood2024}; a common feature set is needed for fair comparison \cite{sarhan2022}; and cross-dataset evaluation reveals large generalisation failures \cite{layeghy2022,cantone2024,apruzzese2022}. What remains less explored is a simple, transparent and reproducible baseline for the CIC-IDS2017/UNSW-NB15 pair that reports false alarm rates, per-attack detection and quantified feature shift together. This project provides that baseline.
+\pagebreak
+
+\chapter{Requirements and Risk Analysis}
+This is a research project, so the requirements are condensed. Graphical interface and database design are not applicable: the system is a command-line pipeline that exchanges CSV files.
+\section{List of Features}
+\begin{itemize}
+\item Cleaning of each dataset into the common schema with a cleaning-statistics report.
+\item Training of RF, LR and SVM through one pipeline.
+\item Within-dataset and cross-dataset evaluation in both directions with six metrics and confusion matrices.
+\item Feature-shift (KS) analysis and per-attack detection analysis.
+\item Executed notebooks for EDA and results analysis; unit tests.
+\end{itemize}
+\section{Functional Requirements}
+\begin{tabular}{|p{1.2cm}|p{11.5cm}|}
+\hline
+\textbf{ID} & \textbf{Requirement} \\ \hline
+FR1 & The system shall read the 8 CIC-IDS2017 CSV files and the UNSW-NB15 training and testing CSV files. \\ \hline
+FR2 & The system shall output one cleaned file per dataset with the columns of the common schema and a binary label. \\ \hline
+FR3 & The system shall remove infinite/missing values, negative values and exact duplicate records, and report the counts. \\ \hline
+FR4 & The system shall train RF, LR and SVM models using only training rows to fit any scaler. \\ \hline
+FR5 & The system shall evaluate each model on a held-out part of its own dataset and on the entire other dataset. \\ \hline
+FR6 & The system shall compute accuracy, precision, recall, F1, FPR and the confusion matrix, and save them as CSV and figures. \\ \hline
+FR7 & The system shall compute per-feature KS statistics between datasets and per-attack-category detection rates. \\ \hline
+\end{tabular}
+\section{Quality Attributes and Non-Functional Requirements}
+\textbf{Reproducibility:} fixed random seed (42), scripted commands, documented schema. \textbf{Correctness:} metrics verified against scikit-learn; per-attack counts asserted to equal the experiment counts. \textbf{Performance:} complete runs finish within minutes on a laptop (RF training on 300,000 rows takes about 55 s). \textbf{Maintainability:} one module per concern, with tests. \textbf{Data integrity:} raw data are never modified; processed data are regenerated by script.
+\section{Assumptions}
+Datasets are used as released and their labels are treated as ground truth. The ten common features carry comparable (although not identical) meaning in both datasets. A flow is an independent record; no temporal or host-level context is modelled.
+\section{Hardware and Software Requirements}
+Python 3 with numpy, pandas, scikit-learn, matplotlib, seaborn, jupyter and joblib (see \texttt{requirements.txt}); about 3~GB of free disk for the raw datasets and processed files; at least 2~GB RAM (more speeds up Random Forest training).
+\section{Risk Analysis}
+\begin{tabular}{|p{4.2cm}|p{2cm}|p{6.5cm}|}
+\hline
+\textbf{Risk} & \textbf{Impact} & \textbf{Mitigation} \\ \hline
+Label errors and artefacts in the datasets & High & Document as limitation; report per-attack results; cite corrected-data studies \\ \hline
+Semantic mismatch between ``same'' features & High & Document in \texttt{COMMON\_SCHEMA.md}; use log transform and standardisation; quantify shift with KS \\ \hline
+Data leakage between train and test & High & Scaler fitted on training rows only; stratified split; tests check this \\ \hline
+Limited compute & Medium & Cap training rows at 300,000; caches for heavy EDA steps \\ \hline
+Class imbalance misleading accuracy & Medium & Report precision, recall, F1, FPR and confusion matrix \\ \hline
+Single random seed & Low--Medium & Seed fixed for reproducibility; variance across seeds not measured (future work) \\ \hline
+\end{tabular}
+\pagebreak
+
+\chapter{Proposed Approach and Methodology}
+\label{ch:method}
+The approach is an experimental protocol (a framework for evaluation) and not a new algorithm. It has five stages: dataset selection, common schema, cleaning, modelling and evaluation, and analysis. Figure~\ref{fig:protocol} shows the evaluation protocol.
+
+\section{Datasets}
+\textbf{CIC-IDS2017} \cite{sharafaldin2018}: five days of traffic in a testbed, released as 8 CSV files (MachineLearningCSV) with 2,830,743 flows and CICFlowMeter features; labels are BENIGN and 14 attack types (DoS Hulk, DDoS, PortScan, DoS GoldenEye, FTP-Patator, SSH-Patator, DoS slowloris, DoS Slowhttptest, Bot, three web-attack types, Infiltration, Heartbleed). \textbf{UNSW-NB15} \cite{moustafa2015}: synthetic modern attack traffic mixed with real benign traffic; we merge the provided training-set and testing-set CSV files (257,673 records) with a binary label and nine attack categories.
+
+\section{Common Feature Schema}
+Seven base features exist in both datasets, and three are derived from them (Table~\ref{tab:schema}). All features are numeric and non-negative. CIC durations are converted from microseconds to seconds.
+\begin{table}[!h]
+\caption{Common feature schema and the source column in each dataset.}
+\centering
+\small
+\begin{tabular}{|l|p{4.4cm}|p{5.4cm}|}
+\hline
+\textbf{Common feature} & \textbf{UNSW-NB15 column} & \textbf{CIC-IDS2017 column} \\ \hline
+duration\_s & dur & Flow Duration / $10^6$ \\ \hline
+fwd\_pkts & spkts & Total Fwd Packets \\ \hline
+bwd\_pkts & dpkts & Total Backward Packets \\ \hline
+fwd\_bytes & sbytes & Total Length of Fwd Packets \\ \hline
+bwd\_bytes & dbytes & Total Length of Bwd Packets \\ \hline
+fwd\_pkt\_mean & smean & Fwd Packet Length Mean \\ \hline
+bwd\_pkt\_mean & dmean & Bwd Packet Length Mean \\ \hline
+bytes\_per\_s & \multicolumn{2}{l|}{(fwd\_bytes + bwd\_bytes) / duration\_s, 0 if duration is 0} \\ \hline
+pkts\_per\_s & \multicolumn{2}{l|}{(fwd\_pkts + bwd\_pkts) / duration\_s, 0 if duration is 0} \\ \hline
+byte\_ratio & \multicolumn{2}{l|}{fwd\_bytes / (fwd\_bytes + bwd\_bytes + 1)} \\ \hline
+label & \multicolumn{2}{l|}{0 = benign, 1 = attack (any attack category)} \\ \hline
+\end{tabular}
+\label{tab:schema}
+\end{table}
+
+\section{Cleaning Rules}
+Both datasets go through the same function (\texttt{finalize\_common}): (1) replace infinite values by missing and drop rows with missing values, (2) drop rows with negative values, (3) drop exact duplicate rows on the seven base features plus the label, and (4) count ``ambiguous'' rows, i.e.\ identical feature vectors that occur with both labels (they are kept). Table~\ref{tab:clean} shows the effect. Removing duplicates is important because duplicates inflate within-dataset scores when copies of a record fall in both the training and the test part, which is a known issue of older benchmarks \cite{tavallaee2009}.
+\begin{table}[!h]
+\caption{Cleaning statistics produced by the pipeline for both datasets.}
+\centering
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Quantity} & \textbf{CIC-IDS2017} & \textbf{UNSW-NB15} \\ \hline
+Rows in & 2,830,743 & 257,673 \\ \hline
+Dropped (NaN or infinite) & 0 & 0 \\ \hline
+Dropped (negative values) & 115 & 0 \\ \hline
+Dropped (exact duplicates) & 1,041,117 & 133,944 \\ \hline
+Rows out & 1,789,511 & 123,729 \\ \hline
+Benign / attack & 1,463,317 / 326,194 & 68,018 / 55,711 \\ \hline
+Attack share & 18.2\% & 45.0\% \\ \hline
+Ambiguous rows kept & 3,756 & 1,118 \\ \hline
+\end{tabular}
+\label{tab:clean}
+\end{table}
+The NaN/infinite count is zero because only the seven selected columns are used, and infinite values in the CIC data occur in rate columns that are not part of the schema.
+
+\section{Models and Pipeline}
+Every model is a scikit-learn \cite{pedregosa2011} pipeline: a stateless $\log(1+x)$ transform (the features are heavy-tailed, spanning many orders of magnitude), then a \texttt{StandardScaler} that is fitted on the training rows only, then the classifier. The classifiers are a Random Forest with 100 trees \cite{breiman2001}, Logistic Regression (maximum 1000 iterations), and a linear SVM (\texttt{LinearSVC}, \cite{cortes1995,fan2008}). Training sets larger than 300,000 rows are stratified-subsampled. No hyperparameters are tuned; the random seed is 42.
+
+\section{Evaluation Protocol}
+For a source dataset A and target dataset B: split A 80/20 stratified by label; train on the (capped) 80\%; \textbf{within-dataset} score = predictions on the 20\% held-out part of A; \textbf{cross-dataset} score = predictions of the \emph{same fitted model} on all of B. Both directions (CIC$\rightarrow$UNSW and UNSW$\rightarrow$CIC) are run for all three models, giving 12 experiments. Metrics: accuracy, precision, recall, F1, FPR and the confusion matrix. Because the class priors differ (18.2\% vs.\ 45.0\% attacks), accuracy is reported but not used alone.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/protocol.png}
+\caption{Evaluation protocol. A source dataset is split into a training part (80\%, capped at 300,000 rows) and a held-out test part (20\%). A pipeline of log transform, standard scaler and classifier is fitted on the training part. The frozen model is then used twice: to predict the held-out part of the same dataset (within-dataset) and to predict the whole other dataset (cross-dataset), each producing metrics and a confusion matrix.}
+\label{fig:protocol}
+\end{figure}
+
+\section{Analysis Methods}
+\textbf{Feature shift:} for each of the ten features we compute the two-sample Kolmogorov--Smirnov statistic between the CIC and UNSW values (after $\log(1+x)$), separately for benign traffic, attack traffic and all traffic. \textbf{Per-attack analysis:} the model's predictions on the target dataset are grouped by the target's own attack category, giving the detection rate per category and the false alarm rate on benign records. \textbf{Consistency checks:} the per-attack true/false positive counts are asserted to equal those of the experiment runs.
+
+\section{Conclusion}
+The protocol isolates the effect of the data: the models, features, preprocessing and random seed are identical across all settings, so differences between within- and cross-dataset scores come from the change of dataset.
+\pagebreak
+
+\chapter{High-Level and Low-Level Design}
+\label{ch:design}
+\section{System Overview}
+The system is a batch pipeline of small Python modules that communicate through CSV files. Each stage can be run on its own from the command line, and every stage writes its outputs to disk, so any intermediate result can be inspected.
+
+\section{Design Considerations}
+\subsection{Assumptions and Dependencies}
+The design assumes that the raw datasets are placed in \texttt{data/raw/cic} and \texttt{data/raw/unsw} (they are not stored in git because of their size), and depends on numpy, pandas, scikit-learn and matplotlib.
+\subsection{Development Methods}
+We used an incremental, schema-first approach: the feature contract was fixed first (\texttt{COMMON\_SCHEMA.md}), then each dataset was cleaned against it, then models and evaluation were written, and analysis last. Work was divided by dataset side (CIC side and UNSW side, with a shared \texttt{schema.py}), and code was committed incrementally to the project repository. Expensive steps (label counting, quality counts, raw loading) use on-disk caches in \texttt{data/cache} so notebooks run in seconds.
+
+\section{System Architecture}
+Figure~\ref{fig:arch} shows the architecture. Raw data enter at the top and are cleaned by one script per dataset, both using the shared schema module. The cleaned files feed the experiments module, which uses the models and evaluation modules. The analysis module reads the saved experiment results and the cleaned data to produce comparisons, feature-shift statistics and per-attack tables. Results, figures and notebooks form the output.
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.9\textwidth]{Figures/architecture.png}
+\caption{System architecture as five layers from top to bottom: the two raw datasets; one cleaning script per dataset, with the shared schema module on the right; two processed CSV files in the common schema; the experiments script, which uses the models and evaluation modules; and the analysis script. The final output box holds result CSV files, figures, notebooks and this report.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Subsystem Architecture}
+Table~\ref{tab:modules} lists the modules and their responsibilities.
+\begin{table}[!h]
+\caption{Modules (all in \texttt{src/}) and their responsibilities.}
+\centering
+\small
+\begin{tabular}{|p{3.2cm}|p{9.6cm}|}
+\hline
+\textbf{Module} & \textbf{Responsibility} \\ \hline
+\texttt{schema.py} & Feature lists, column maps for both datasets, derived features, and \texttt{finalize\_common} (cleaning rules and statistics) \\ \hline
+\texttt{clean\_cic.py} & Reads the 8 CIC CSVs (selected columns only), converts duration to seconds, builds the binary label, caches the raw common frame, writes \texttt{cic\_common.csv} \\ \hline
+\texttt{clean\_unsw.py} & Reads and merges the UNSW training/testing CSVs (UTF-8 with BOM), writes \texttt{unsw\_common.csv} \\ \hline
+\texttt{eda\_utils.py} & Cached label counts and data-quality counts for the EDA notebooks \\ \hline
+\texttt{models.py} & Model registry (RF, LR, SVM), pipeline builder (log transform, scaler, classifier), training-row cap \\ \hline
+\texttt{evaluate.py} & Metric computation (accuracy, precision, recall, F1, FPR, confusion counts), confusion-matrix plot, merging results into CSV files \\ \hline
+\texttt{experiments.py} & Command-line driver: stratified split, capping, training, within- and cross-dataset evaluation, saving results and figures \\ \hline
+\texttt{analysis.py} & Subcommands \texttt{compare}, \texttt{shift} and \texttt{per-attack} \\ \hline
+\texttt{make\_diagrams.py} & Draws the architecture and protocol figures of this report \\ \hline
+\end{tabular}
+\label{tab:modules}
+\end{table}
+
+\section{Architectural Strategies}
+\textbf{Single code path for all experiments.} Within and cross-dataset runs reuse one fitted pipeline so that any difference is caused by the data. \textbf{Leakage prevention.} All fitted state (the scaler and the model) is learnt from the training rows of the source dataset only; the target dataset never influences fitting, not even the scaling. \textbf{Idempotent result files.} \texttt{save\_results} merges rows by key, so rerunning one model replaces only its own rows. \textbf{Separation of concerns.} Cleaning, modelling, evaluation and analysis are separate modules so that a new dataset or model needs a change in one place only.
+
+\section{Policies and Tactics}
+Coding conventions: one function per rule, docstrings on public functions, a fixed seed, explicit file paths relative to the repository root, and explicit \texttt{git add} paths. Data policy: raw data and large processed files are excluded from git through \texttt{.gitignore}; results and figures needed for the report are tracked.
+\pagebreak
+
+\chapter{Implementation and Test Cases}
+\label{ch:impl}
+\section{Implementation}
+The implementation is about a dozen Python files and three executed notebooks. The source code is in the \texttt{src/} folder of the project repository (Appendix~\ref{app:layout} lists the contents). Notable implementation decisions:
+\begin{itemize}
+\item \textbf{Memory.} Only the needed columns are read from the CIC CSVs (\texttt{usecols}) and the result is cached as a pickle, because the machine has little RAM.
+\item \textbf{Encoding.} The CIC web-attack labels contain a corrupted dash character in the released files; the label counter normalises it so categories are not split. UNSW files carry a byte-order mark and are read with \texttt{utf-8-sig}.
+\item \textbf{SVM choice.} A linear SVM (\texttt{LinearSVC}, primal) is used because a kernel SVM does not scale to 300,000 rows; the code keeps an RBF cap of 20,000 rows for optional use.
+\item \textbf{Notebooks.} \texttt{01\_eda\_cic.ipynb} and \texttt{01\_eda\_unsw.ipynb} document exploration and cleaning for each dataset; \texttt{02\_results\_analysis.ipynb} reproduces the comparison, shift and per-attack analysis with commentary.
+\end{itemize}
+
+\section{Test Case Design and Description}
+Unit tests are in \texttt{tests/test\_core.py} and run with \texttt{python tests/test\_core.py} (or \texttt{pytest}). They use small synthetic data and so run in seconds. Table~\ref{tab:tests} lists them; all nine pass.
+\begin{table}[!h]
+\caption{Unit tests and what they verify.}
+\centering
+\small
+\begin{tabular}{|p{5.2cm}|p{7.6cm}|}
+\hline
+\textbf{Test} & \textbf{What it checks} \\ \hline
+metrics perfect and inverted & Perfect predictions give accuracy and F1 of 1 and FPR 0; fully inverted predictions give accuracy 0, recall 0, FPR 1 \\ \hline
+metrics degenerate cases & No attacks, or nothing flagged, gives zeros and no division-by-zero crash \\ \hline
+metrics known confusion matrix & On a hand-made example, TP/FN/FP/TN counts and precision, recall, F1, FPR equal the hand-computed values \\ \hline
+cleaning rules & A frame with duplicates, infinite, missing and negative values is reduced to the two valid rows with the exact dropped counts \\ \hline
+derived features & Zero duration gives zero rates; rates and byte ratio equal the formulas \\ \hline
+scaler uses training data only & Fitted scaler mean equals the mean of the log-transformed training data and does not change when other data are predicted \\ \hline
+all models learn a simple rule & RF, LR and SVM reach more than 90\% accuracy on a simple separable rule \\ \hline
+stratified cap & Subsampling keeps the class ratio and leaves smaller data unchanged \\ \hline
+save results merges rows & Rerunning a key replaces its row and keeps the others \\ \hline
+\end{tabular}
+\label{tab:tests}
+\end{table}
+
+\section{Test Metrics}
+Besides unit tests, three consistency checks protect the reported numbers. (1) The metric function was verified against scikit-learn's metric functions. (2) The per-attack analysis asserts that its TP and FP counts equal those in the experiment CSVs. (3) The cleaning statistics satisfy rows in $-$ dropped = rows out, and benign + attack = rows out (Table~\ref{tab:clean}).
+\pagebreak
+
+\chapter{Instructions to Run the Code}
+\label{ch:run}
+These steps reproduce all results from the repository root. Commands are shown for Windows PowerShell; on Linux or macOS use \texttt{source .venv/bin/activate} instead of the activation line.
+
+\section{Setup}
+\begin{verbatim}
+git clone <repository-url>
+cd <repository-folder>
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+\end{verbatim}
+
+\section{Get the data}
+The datasets are not in the repository. Download them as described in \texttt{data/README.md}:
+\begin{itemize}
+\item CIC-IDS2017: \texttt{MachineLearningCSV.zip} from the Canadian Institute for Cybersecurity page; unzip the 8 CSV files into \texttt{data/raw/cic/}.
+\item UNSW-NB15: \texttt{UNSW\_NB15\_training-set.csv}, \texttt{UNSW\_NB15\_testing-set.csv} and \texttt{UNSW-NB15\_features.csv} from the UNSW research page into \texttt{data/raw/unsw/}.
+\end{itemize}
+
+\section{Run the pipeline}
+\begin{verbatim}
+python src/clean_cic.py                  # data/processed/cic_common.csv
+python src/clean_unsw.py                 # data/processed/unsw_common.csv
+python src/experiments.py --source cic   # CIC within + CIC->UNSW
+python src/experiments.py --source unsw  # UNSW within + UNSW->CIC
+python src/analysis.py compare           # within vs cross summary + figure
+python src/analysis.py shift             # KS feature shift tables/figures
+python src/analysis.py per-attack --source cic
+python src/analysis.py per-attack --source unsw
+python src/make_diagrams.py              # report figures
+\end{verbatim}
+Add \texttt{--models rf,lr,svm} to choose models, and \texttt{--quick} to \texttt{experiments.py} for a tiny smoke test (writes to \texttt{results/quick/}, not tracked). The Random Forest on 300,000 rows takes about one minute on a laptop; the other models take a few seconds.
+
+\section{Run the tests and notebooks}
+\begin{verbatim}
+python tests/test_core.py
+jupyter notebook notebooks/
+\end{verbatim}
+Open and run the three notebooks in order. Outputs appear under \texttt{results/} (CSV tables) and \texttt{results/figures/} (PNG figures).
+
+\section{Build this report}
+Place the \texttt{report} folder (with \texttt{main.tex}, \texttt{fypbib.bib} and \texttt{Figures/}) next to the template's \texttt{FastFyp.cls} and logo images, then run \texttt{pdflatex main}, \texttt{bibtex main}, \texttt{pdflatex main} twice (or compile in Overleaf).
+\pagebreak
+
+\chapter{Experimental Results and Security Analysis}
+\label{ch:results}
+This chapter reports the results of the 12 experiments, explains them, and discusses their security implications and lessons. All numbers come from \texttt{results/*.csv}, which are produced by the scripts of Chapter~\ref{ch:run}.
+
+\section{Within-Dataset Results}
+Table~\ref{tab:results} gives all results. On CIC-IDS2017 the Random Forest is very strong (accuracy 0.995, F1 0.985, FPR 0.003), while LR and SVM are clearly weaker (F1 about 0.87, FPR about 0.014), which shows that the problem is not linearly separable in the log-scaled feature space. On UNSW-NB15 the scores are lower for every model (RF F1 0.859, FPR 0.116; LR/SVM F1 0.69--0.71, FPR about 0.39--0.41). With only seven flow features and duplicates removed, UNSW-NB15 is the harder within-dataset task. These within-dataset values are the ones a single-dataset study would report.
+\begin{table}[!h]
+\caption{Results of all 12 experiments. ``Setting'' is source$\rightarrow$target; within-dataset rows are evaluated on the 20\% held-out part, cross-dataset rows on the whole target dataset. FPR is the fraction of benign flows flagged. Values rounded to three decimals.}
+\centering
+\small
+\begin{tabular}{|l|l|r|r|r|r|r|r|}
+\hline
+\textbf{Setting} & \textbf{Model} & \textbf{n} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{FPR} \\ \hline
+CIC$\rightarrow$CIC (within) & RF & 357,903 & 0.995 & 0.986 & 0.984 & 0.985 & 0.003 \\
+ & LR & 357,903 & 0.956 & 0.931 & 0.817 & 0.870 & 0.014 \\
+ & SVM & 357,903 & 0.955 & 0.928 & 0.815 & 0.868 & 0.014 \\ \hline
+UNSW$\rightarrow$UNSW (within) & RF & 24,746 & 0.873 & 0.859 & 0.859 & 0.859 & 0.116 \\
+ & LR & 24,746 & 0.682 & 0.617 & 0.775 & 0.687 & 0.394 \\
+ & SVM & 24,746 & 0.696 & 0.623 & 0.823 & 0.709 & 0.407 \\ \hline
+CIC$\rightarrow$UNSW (cross) & RF & 123,729 & 0.550 & 1.000$^*$ & 0.000 & 0.000 & 0.000 \\
+ & LR & 123,729 & 0.548 & 0.391 & 0.008 & 0.016 & 0.010 \\
+ & SVM & 123,729 & 0.548 & 0.394 & 0.008 & 0.016 & 0.010 \\ \hline
+UNSW$\rightarrow$CIC (cross) & RF & 1,789,511 & 0.363 & 0.191 & 0.767 & 0.305 & 0.727 \\
+ & LR & 1,789,511 & 0.743 & 0.335 & 0.419 & 0.372 & 0.185 \\
+ & SVM & 1,789,511 & 0.732 & 0.321 & 0.424 & 0.365 & 0.200 \\ \hline
+\end{tabular}
+
+\smallskip
+\raggedright $^*$ One true positive and no false positive out of 55,711 attacks, so precision is not meaningful.
+\label{tab:results}
+\end{table}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/comparison_within_vs_cross.png}
+\caption{Within-dataset versus cross-dataset performance of the three models. Grouped bars compare scores for each model in the within-dataset setting and the cross-dataset setting of the same source dataset; cross-dataset scores are far lower in almost every case, and the cross-dataset recall for models trained on CIC-IDS2017 is close to zero.}
+\label{fig:cmp}
+\end{figure}
+
+\section{Cross-Dataset Results}
+\textbf{CIC-IDS2017 $\rightarrow$ UNSW-NB15.} All three models collapse. The Random Forest produces one true positive in 55,711 attacks (recall 0.00002, Figure~\ref{fig:cmcic}), and its accuracy of 0.550 equals the share of benign records in UNSW-NB15 (55.0\%), so it behaves like an ``always benign'' classifier. LR and SVM detect 0.8\% of attacks with a 1.0\% false positive rate. A defender relying on such a model would see a quiet, ``clean'' network while every attack passes.
+
+\textbf{UNSW-NB15 $\rightarrow$ CIC-IDS2017.} The failure is different. The Random Forest keeps good recall (0.767) but flags 72.7\% of benign flows (1,063,224 false alarms, precision 0.191); LR and SVM flag 18.5\% and 20.0\% of benign flows and detect only 42\% of attacks. Accuracy (0.36--0.74) is misleading here because only 18.2\% of CIC flows are attacks; the value for the RF is below the 81.8\% a model that always predicts ``benign'' would reach.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.48\textwidth]{Figures/cm_cic_to_cic_RandomForest.png}\hfill
+\includegraphics[width=0.48\textwidth]{Figures/cm_cic_to_unsw_RandomForest.png}
+\caption{Confusion matrices of the Random Forest trained on CIC-IDS2017. Left: tested on held-out CIC-IDS2017 data, where almost all benign flows and attacks are classified correctly. Right: tested on UNSW-NB15, where all 68,018 benign records are correct but 55,710 of 55,711 attacks are missed.}
+\label{fig:cmcic}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.48\textwidth]{Figures/cm_unsw_to_unsw_RandomForest.png}\hfill
+\includegraphics[width=0.48\textwidth]{Figures/cm_unsw_to_cic_RandomForest.png}
+\caption{Confusion matrices of the Random Forest trained on UNSW-NB15. Left: tested on held-out UNSW-NB15 data. Right: tested on CIC-IDS2017, where 1,063,224 of 1,463,317 benign flows are wrongly flagged as attacks while 250,334 of 326,194 attacks are detected.}
+\label{fig:cmunsw}
+\end{figure}
+
+\section{Why Does Performance Collapse? Feature Shift}
+Table~\ref{tab:ks} and Figure~\ref{fig:ks} show the KS statistics between the datasets. Every feature shifts: on all traffic the statistics range from 0.24 (backward packet mean) to 0.70 (forward bytes), and on attack traffic they reach 0.87 for forward packets and forward bytes. The medians show how different the traffic is. A typical benign flow has 2 forward packets and 87 forward bytes in CIC-IDS2017, but 14 packets and 1,684 bytes in UNSW-NB15; a typical benign byte ratio is 0.40 versus 0.94. Attack flows differ even more: the median attack duration is 71.3~s in CIC-IDS2017 (long-lived DoS and brute-force flows) but 0.8~s in UNSW-NB15, and the median backward byte count of attacks is 11,595 versus 642. A decision boundary learnt in one feature space therefore lands in the wrong place in the other, which explains both failure modes: attacks that look ``normal'' by the source's standards (CIC$\rightarrow$UNSW), or benign flows that look ``attack-like'' (UNSW$\rightarrow$CIC).
+\begin{table}[!h]
+\caption{Kolmogorov--Smirnov statistic between CIC-IDS2017 and UNSW-NB15 for each common feature (computed on $\log(1+x)$ values), for all traffic and for attack traffic only, with the median benign value in each dataset.}
+\centering
+\small
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Feature} & \textbf{KS (all)} & \textbf{KS (attack)} & \textbf{Median benign CIC} & \textbf{Median benign UNSW} \\ \hline
+duration\_s & 0.341 & 0.635 & 0.115 & 0.319 \\ \hline
+fwd\_pkts & 0.673 & 0.872 & 2 & 14 \\ \hline
+bwd\_pkts & 0.567 & 0.681 & 2 & 14 \\ \hline
+fwd\_bytes & 0.701 & 0.871 & 87 & 1,684 \\ \hline
+bwd\_bytes & 0.441 & 0.650 & 208 & 1,644 \\ \hline
+fwd\_pkt\_mean & 0.611 & 0.588 & 44 & 80 \\ \hline
+bwd\_pkt\_mean & 0.241 & 0.738 & 113 & 91 \\ \hline
+bytes\_per\_s & 0.376 & 0.705 & 2,822 & 35,613 \\ \hline
+pkts\_per\_s & 0.402 & 0.752 & 37.6 & 151.6 \\ \hline
+byte\_ratio & 0.447 & 0.684 & 0.401 & 0.936 \\ \hline
+\end{tabular}
+\label{tab:ks}
+\end{table}
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.85\textwidth]{Figures/shift_ks_by_feature.png}
+\caption{KS statistic per feature between CIC-IDS2017 and UNSW-NB15 for benign, attack and all traffic. Higher bars mean more different distributions. Every feature shows a substantial shift, and the shift is generally larger for attack traffic than for benign traffic.}
+\label{fig:ks}
+\end{figure}
+Part of the shift is real traffic difference and part is a measurement artefact: CIC byte counts are payload bytes whereas UNSW counts include headers, and different flow-termination rules affect duration and packet counts \cite{engelen2021}. The class prior differs too (18.2\% vs.\ 45.0\% attacks), which changes precision and accuracy even for an ideal detector.
+
+\section{Per-Attack Analysis}
+Table~\ref{tab:perattack} breaks down the UNSW$\rightarrow$CIC results by CIC attack type. The behaviour differs strongly between attack types and between models. Brute-force attacks on FTP and SSH are detected at 87--96\% by both. DoS Hulk is detected by the RF at 91.1\% but by LR at only 6.3\%; web brute force and XSS are detected by LR at 85--94\% but by the RF at 8\% and 4\%; port scans are almost never detected (4.4\% LR, 8.5\% RF). The rows for SQL injection, Infiltration and Heartbleed rest on 16, 36 and 11 flows, so these rates are noisy. For CIC$\rightarrow$UNSW (Figure~\ref{fig:perun}) no UNSW attack family is detected above 5\% by any model: the best rates for LR/SVM are Backdoor 4.9\%, Analysis 3.5\% and DoS 2.0\%, and the RF detects none except one Fuzzers flow. Even the DoS family, which exists in both datasets, is not recognised, which suggests that the models learn dataset-specific traffic signatures rather than general attack behaviour.
+\begin{table}[!h]
+\caption{UNSW-NB15$\rightarrow$CIC-IDS2017: share of flows flagged as attack, by CIC-IDS2017 category (RF and LR; SVM is similar to LR). The BENIGN row is the false alarm rate. $n$ is the number of flows in the category.}
+\centering
+\small
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{CIC category} & \textbf{n} & \textbf{RF} & \textbf{LR} \\ \hline
+BENIGN (false alarm rate) & 1,463,317 & 0.727 & 0.185 \\ \hline
+DDoS & 127,188 & 0.626 & 0.830 \\ \hline
+DoS Hulk & 166,317 & 0.911 & 0.063 \\ \hline
+DoS GoldenEye & 10,273 & 0.732 & 0.616 \\ \hline
+DoS slowloris & 4,863 & 0.425 & 0.272 \\ \hline
+DoS Slowhttptest & 5,165 & 0.380 & 0.687 \\ \hline
+FTP-Patator & 4,255 & 0.935 & 0.935 \\ \hline
+SSH-Patator & 3,080 & 0.872 & 0.960 \\ \hline
+PortScan & 1,612 & 0.085 & 0.044 \\ \hline
+Bot & 1,308 & 0.562 & 0.401 \\ \hline
+Web Attack - Brute Force & 1,423 & 0.082 & 0.854 \\ \hline
+Web Attack - XSS & 647 & 0.037 & 0.941 \\ \hline
+Web Attack - Sql Injection & 16 & 0.750 & 0.063 \\ \hline
+Infiltration & 36 & 0.889 & 0.417 \\ \hline
+Heartbleed & 11 & 1.000 & 1.000 \\ \hline
+\end{tabular}
+\label{tab:perattack}
+\end{table}
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/per_attack_cic_to_unsw.png}
+\caption{Detection rate per UNSW-NB15 attack family for models trained on CIC-IDS2017. All bars are close to zero, so no attack family is reliably detected by any of the three models.}
+\label{fig:perun}
+\end{figure}
+
+\section{Security Analysis}
+\subsection{What the results mean for a defender}
+\textbf{Single-dataset accuracy is a poor predictor of field performance.} A Random Forest with 99.5\% accuracy on CIC-IDS2017 detects almost none of the UNSW-NB15 attacks. Two distinct failure modes occur, and which one appears depends on the direction of the shift:
+\begin{itemize}
+\item \textbf{Blind spots (missed attacks).} CIC$\rightarrow$UNSW gives a near-zero attack-detection rate with a low false alarm rate: the system seems quiet and healthy while attacks pass unnoticed. This is the more dangerous failure because nothing signals it, a point that reflects the closed-world concern of Sommer and Paxson \cite{sommer2010}.
+\item \textbf{Alert floods (false alarms).} UNSW$\rightarrow$CIC flags 19--73\% of benign flows. In a network of this size (1.46 million benign flows) that is 271,000 to 1.06 million false alerts, which analysts cannot triage; the practical outcome is that alerts are ignored, which is as bad as missing the attack.
+\end{itemize}
+\textbf{Attack-class blind spots.} Even where overall recall is acceptable, particular classes (port scans, certain web attacks) are missed. An attacker who prefers those techniques would operate with little risk. Overall recall hides this, which is why per-attack recall should be reported.
+
+\subsection{Threats to the validity of the findings}
+\label{sec:limits}
+\begin{itemize}
+\item \textbf{Dataset quality.} Labels, flow construction and traffic generation of CIC-IDS2017 contain documented errors \cite{engelen2021,liu2022,lanvin2023}, and datasets may contain design smells \cite{flood2024}. We use the released CSV files as they are, so some of the measured errors may be label noise. The corrected data are a natural next step.
+\item \textbf{Feature semantics.} Payload-versus-header bytes and different flow-termination rules mean that the ``same'' feature is not exactly the same quantity. Some of the observed shift is thus measurement difference and not traffic difference; for a defender, however, this is the very problem, since a sensor change is also a distribution shift.
+\item \textbf{Small feature set.} Ten features give a weak representation, which probably contributes to the modest within-UNSW scores. More features might improve both within- and cross-dataset results, although a richer feature set increases the mismatch between datasets \cite{sarhan2022}.
+\item \textbf{No tuning, single seed, linear SVM.} Hyperparameters were not tuned and a single seed was used; with more than 24,000 test records per within-dataset result the sampling noise is small compared with the observed gaps (tens of percentage points), but it is not measured. A kernel SVM was not used.
+\item \textbf{Binary target and ambiguous rows.} Attack types are merged into one class, and ``ambiguous'' identical feature vectors with both labels (3,756 in CIC, 1,118 in UNSW) are kept, which caps achievable within-dataset accuracy slightly.
+\item \textbf{Adversarial robustness not tested.} Flow-level features such as duration and packet size are under the attacker's control (for example slow, low-rate attacks), so even a model that generalises across datasets may be evaded. We did not evaluate adversarial attacks.
+\end{itemize}
+
+\subsection{Performance}
+The pipeline is cheap: after cleaning, Logistic Regression and the linear SVM train in 1--3 seconds on 300,000 rows and the Random Forest in about 55 seconds (18 seconds on the 98,983 UNSW training rows); prediction on 1.79 million flows takes about 6.6 seconds for the Random Forest. The costs of the cross-dataset evaluation are therefore negligible compared with the cost of an undetected failure, and it can be added to any NIDS development cycle.
+
+\subsection{Lessons learned}
+\begin{enumerate}
+\item \textbf{Evaluate across datasets, always.} Within-dataset testing alone would have declared success; cross-dataset testing reveals the gap in minutes.
+\item \textbf{Report FPR, per-attack recall and confusion matrices, not accuracy.} With different class priors, accuracy equals trivial baselines (0.550 for ``always benign'' on UNSW-NB15).
+\item \textbf{Clean and deduplicate before splitting, and fit scalers on training data only.} Over a third of CIC-IDS2017 flows (36.8\%) and more than half of UNSW-NB15 records (52.0\%) were exact duplicates by our definition; leaving them in would inflate within-dataset scores.
+\item \textbf{Verify the data pipeline, not only the model.} Encoding problems (a corrupted dash in labels, a byte-order mark), unit mismatches (microseconds vs seconds) and the zero-duration division all had to be handled explicitly and are covered by tests.
+\item \textbf{Expect to retrain or adapt on local traffic.} A model validated on one benchmark must not be deployed unchanged on another network.
+\end{enumerate}
+
+\section{Conclusion}
+The results support the hypothesis: within-dataset scores strongly overestimate how well a model detects attacks in another dataset. The difference is large (F1 0.985 to $\approx$0 for the best CIC-trained model), is explained by large feature shift and class prior shift, and takes the form of missed attacks in one direction and alert floods in the other.
+\pagebreak
+
+\chapter{Conclusions}
+\section{Summary of the work}
+We built and tested a reproducible pipeline that maps CIC-IDS2017 and UNSW-NB15 to a common ten-feature schema, cleans them with explicit rules, trains Random Forest, Logistic Regression and linear SVM classifiers without leakage, and evaluates them within and across datasets. We analysed the reasons for the results with KS feature-shift statistics and per-attack detection rates.
+
+\section{Findings}
+Within a dataset the Random Forest reaches F1 0.985 (CIC-IDS2017) and 0.859 (UNSW-NB15). Across datasets, CIC-trained models detect under 1\% of UNSW-NB15 attacks, and UNSW-trained models detect 42--77\% of CIC-IDS2017 attacks while flagging 19--73\% of benign flows. All ten features shift strongly between the datasets and the attack prior differs (18.2\% vs.\ 45.0\%); per-attack results show dataset-specific detection patterns, for example port scans are missed (4--9\%) even though the models detect other DoS families.
+
+\section{Were the objectives met?}
+All six objectives of Section~2.4 were met: the schema and cleaning rules are defined and documented; models are trained with a leakage-free pipeline; all 12 experiments are run and reported with six metrics; the shift and per-attack analysis explain the results; and the code, tests, run instructions and architecture documentation are delivered. The scope limits (Section~2.5) were respected, and the items marked as out of scope remain future work.
+
+\section{Challenges}
+The main challenges were limited memory (solved by column selection, caching and a training cap), encoding and unit inconsistencies between the datasets, large duplicate fractions, and the fact that features with the same name do not mean exactly the same thing in the two datasets.
+
+\section{Future work}
+\begin{itemize}
+\item Repeat the experiments on corrected versions of the datasets \cite{engelen2021,liu2022} and with more datasets (for example the NetFlow-based versions \cite{sarhan2022}).
+\item Add multi-class evaluation and measure the variance over several random seeds.
+\item Try domain adaptation, per-domain feature normalisation and retraining or fine-tuning on a small amount of target data to see how much of the gap can be closed.
+\item Use explainability (for example SHAP) to identify the features responsible for the failures \cite{layeghy2022}.
+\item Evaluate adversarial robustness of flow-based detectors.
+\end{itemize}
+
+{
+\bibliographystyle{ieeetr}
+\bibliography{fypbib}
+}
+\appendix
+\chapter{Repository Layout and Source Code Index}
+\label{app:layout}
+\begin{verbatim}
+README.md            overview and reproduction commands
+COMMON_SCHEMA.md     feature contract between the two datasets
+requirements.txt     Python dependencies
+data/                datasets (not in git); data/README.md explains download
+notebooks/           01_eda_cic, 01_eda_unsw, 02_results_analysis
+src/                 schema, clean_cic, clean_unsw, eda_utils, models,
+                     evaluate, experiments, analysis, make_diagrams
+tests/               test_core.py (9 unit tests)
+results/             metrics_*.csv, summary_within_vs_cross.csv,
+                     feature_shift_ks.csv, per_attack_*.csv, eda_*.csv
+results/figures/     confusion matrices, comparison, shift, per-attack, EDA
+report/              main.tex, fypbib.bib, Figures/
+\end{verbatim}
+
+\chapter{Work Division}
+\begin{tabular}{|p{8.5cm}|p{4cm}|}
+\hline
+\textbf{Area} & \textbf{Owner} \\ \hline
+CIC-IDS2017 EDA, cleaning, within-dataset experiment, CIC$\rightarrow$UNSW; \texttt{src/models.py} & M. Abdullah (22L-7545) \\ \hline
+UNSW-NB15 EDA, cleaning, within-dataset experiment, UNSW$\rightarrow$CIC; \texttt{src/evaluate.py} & Mehrab Sohail (22L-7513) \\ \hline
+Shared: schema, analysis, tests, report & Both \\ \hline
+\end{tabular}
+
+\end{document}
