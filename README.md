@@ -29,12 +29,17 @@ pip install -r requirements.txt
 Then download the datasets as described in `data/README.md`.
 
 ## Who owns what
+Ownership as recorded in the commit history.
+
 | Area | Owner |
 |------|-------|
-| CIC-IDS2017: EDA, cleaning (`src/clean_cic.py`), within-dataset experiment, CIC -> UNSW | M. Abdullah (22L7545) |
+| Skeleton, `COMMON_SCHEMA.md`, `src/schema.py`, experiment protocol | M. Abdullah (22L7545); reviewed by Mehrab Sohail |
+| CIC-IDS2017: EDA, cleaning (`src/clean_cic.py`), within-dataset experiment, CIC -> UNSW | M. Abdullah |
+| `src/models.py`, `src/experiments.py`, `src/analysis.py` (comparison, shift, CIC -> UNSW per-attack), results notebook | M. Abdullah |
+| Unit tests (`tests/`), diagram script, final report (`report/`) | M. Abdullah; reviewed by Mehrab Sohail |
 | UNSW-NB15: EDA, cleaning (`src/clean_unsw.py`), within-dataset experiment, UNSW -> CIC | Mehrab Sohail (22L7513) |
-| `src/models.py` | M. Abdullah |
-| `src/evaluate.py` | Mehrab Sohail |
+| `src/evaluate.py` (metrics, confusion matrices) | Mehrab Sohail |
+| UNSW -> CIC per-attack analysis | Mehrab Sohail |
 
 ## Reproducing results
 From the repo root, after downloading the datasets (see `data/README.md`):
